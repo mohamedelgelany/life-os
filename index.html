@@ -472,7 +472,11 @@ function financeSummary(month){
   const prev = new Date(m+'-01T00:00:00'); prev.setMonth(prev.getMonth()-1);
   const prevKey = prev.toISOString().slice(0,7);
   const prevTotal = monthTx(prevKey).reduce((s,t)=>s+Number(t.amount||0),0);
+  const budget = (m===monthKey(today())) ? Number(DB.settings.budget||0) : 0;
+  const remaining = budget>0 ? budget-total : null;
+  const usedPct = budget>0 ? Math.min(100, Math.round(total/budget*100)) : 0;
   return {month:m, total, income, net:income-total, cats, prevTotal,
+    budget, remaining, usedPct, over: budget>0 && total>budget,
     change: prevTotal ? Math.round((total-prevTotal)/prevTotal*100) : null};
 }
 function priorities(n=5){
@@ -505,6 +509,17 @@ function priorities(n=5){
 function insights(){
   const out = [];
   const f = financeSummary();
+  if(f.budget>0){
+    if(f.over) out.push({tone:'warn', icon:'chart',
+      title:`عديت ميزانية الشهر بـ ${money(f.total-f.budget)}`,
+      detail:`صرفت ${money(f.total)} من ${money(f.budget)}.`});
+    else if(f.usedPct>=80) out.push({tone:'warn', icon:'chart',
+      title:`صرفت ${f.usedPct}% من ميزانية الشهر`,
+      detail:`فاضل ${money(f.remaining)} لحد آخر الشهر.`});
+    else out.push({tone:'good', icon:'chart',
+      title:`فاضل ${money(f.remaining)} من ميزانية الشهر`,
+      detail:`صرفت ${money(f.total)} من ${money(f.budget)}.`});
+  }
   if(f.total && f.prevTotal && Math.abs(f.change)>=15){
     out.push({tone:f.change>0?'warn':'good', icon:'chart',
       title:`مصاريف الشهر ${f.change>0?'أعلى':'أقل'} بنسبة ${Math.abs(f.change)}%`,
@@ -565,7 +580,7 @@ SCREENS.home = () => {
   </section>
   <div class="grid g2 sec">
     <div class="stat"><b>${DB.tasks.filter(t=>t.status==='open').length}</b><span>مهمة مفتوحة</span></div>
-    <div class="stat"><b>${money(f.total)}</b><span>مصاريف الشهر</span></div>
+    <div class="stat"><b style="color:${f.budget>0?(f.over?'var(--bad)':'var(--good)'):'inherit'}">${f.budget>0?money(Math.abs(f.remaining)):money(f.total)}</b><span>${f.budget>0?(f.over?'زيادة عن الميزانية':'فاضل من الميزانية'):'مصاريف الشهر'}</span></div>
     <div class="stat"><b>${DB.exams.filter(x=>x.status!=='done' && daysTo(x.date)>=0 && daysTo(x.date)<=14).length}</b><span>امتحان في أسبوعين</span></div>
     <div class="stat"><b>${DB.bills.filter(b=>b.status==='unpaid').length}</b><span>فاتورة غير مدفوعة</span></div>
   </div>
@@ -595,11 +610,31 @@ let finMonth = monthKey(today());
 SCREENS.finance = () => {
   const f = financeSummary(finMonth);
   const rows = DB.tx.filter(t=>monthKey(t.date)===finMonth).sort((a,b)=>b.date.localeCompare(a.date));
+  const hasBudget = f.budget>0;
   return `
+  ${hasBudget ? `
+  <section class="card sec">
+    <div class="row" style="justify-content:space-between;margin-bottom:6px">
+      <span class="small muted">${f.over?'زيادة عن ميزانية الشهر':'فاضل من ميزانية الشهر'}</span>
+      <span class="badge ${f.over?'bad':'good'}">${f.usedPct}%</span>
+    </div>
+    <div class="row" style="align-items:baseline;gap:8px">
+      <b style="font-size:28px;line-height:1.2;color:${f.over?'var(--bad)':'var(--good)'}">${money(Math.abs(f.remaining))}</b>
+    </div>
+    <div class="progress" style="margin-top:10px"><i style="width:${f.usedPct}%${f.over?';background:var(--bad)':''}"></i></div>
+    <div class="kv" style="margin-top:9px"><span class="muted">صرفت</span><b>${money(f.total)} من ${money(f.budget)}</b></div>
+    ${f.over?`<div class="kv"><span class="muted">عديت بـ</span><b>${money(Math.abs(f.remaining))}</b></div>`:''}
+  </section>` : `
+  <section class="card sec">
+    <div class="row" style="justify-content:space-between;margin-bottom:6px"><span class="small muted">مصاريف الشهر</span><b>${money(f.total)}</b></div>
+    <p class="tiny muted" style="line-height:1.8">مفيش ميزانية محددة للشهر ده، فمش قادر أحسبلك الفاضي. حدد ميزانية من الإعدادات.</p>
+    <a class="btn sm block" href="#/settings" style="margin-top:9px">حدد ميزانية الشهر</a>
+  </section>`}
+  ${f.income>0 ? `
   <div class="grid g2 sec">
-    <div class="stat"><b>${money(f.total)}</b><span>مصاريف الشهر</span></div>
-    <div class="stat"><b style="color:${f.net>=0?'var(--good)':'var(--bad)'}">${f.net>=0?'فائض ':'عجز '}${money(Math.abs(f.net))}</b><span>الصافي</span></div>
-  </div>
+    <div class="stat"><b>${money(f.income)}</b><span>دخل الشهر</span></div>
+    <div class="stat"><b style="color:${f.net>=0?'var(--good)':'var(--bad)'}">${f.net>=0?'فائض ':'عجز '}${money(Math.abs(f.net))}</b><span>الصافي (دخل − مصاريف)</span></div>
+  </div>` : ''}
   <section class="card sec">
     <div class="row" style="justify-content:space-between;margin-bottom:10px">
       <b class="small">توزيع المصاريف</b><span class="badge">${finMonth}</span>
@@ -1065,7 +1100,7 @@ function ibadahForm(){
 <script>
 /* ============================ LIFE AI ============================ */
 const AITOOLS = [
- {name:'get_overview', description:'ملخص سريع لكل بيانات المستخدم: عدّادات، مصاريف الشهر، وأهم الأولويات.',
+ {name:'get_overview', description:'ملخص سريع لكل بيانات المستخدم: عدّادات، مصاريف الشهر، الفاضي من ميزانية الشهر، وأهم الأولويات.',
   parameters:{type:'OBJECT', properties:{}}},
  {name:'list_tasks', description:'عرض المهام.',
   parameters:{type:'OBJECT', properties:{status:{type:'STRING', description:'open أو done أو all'}, module:{type:'STRING'}, limit:{type:'NUMBER'}}}},
@@ -1094,19 +1129,20 @@ function aiSystem(){
    'انت "LIFE AI" المساعد الشخصي جوه تطبيق LIFE OS بتاع محمد.',
    'اتكلم بالمصري، ودود ومختصر. ردودك قصيرة (٢–٥ سطور) إلا لو طلب تفصيل.',
    `النهارده ${today()} (${AR_D[new Date().getDay()]}).`,
-   `بياناته دلوقتي: ${DB.tasks.filter(t=>t.status==='open').length} مهمة مفتوحة، مصاريف الشهر ${money(f.total)}، دخل ${money(f.income)}، ${DB.bills.filter(b=>b.status==='unpaid').length} فاتورة غير مدفوعة، ${DB.exams.filter(e=>e.status!=='done').length} امتحان جاي.`,
+   `بياناته دلوقتي: ${DB.tasks.filter(t=>t.status==='open').length} مهمة مفتوحة، مصاريف الشهر ${money(f.total)}، ${f.budget>0?`ميزانية الشهر ${money(f.budget)} والفاضي منها ${money(f.remaining)}`:'مفيش ميزانية شهر محددة في الإعدادات'}، دخل ${money(f.income)}، ${DB.bills.filter(b=>b.status==='unpaid').length} فاتورة غير مدفوعة، ${DB.exams.filter(e=>e.status!=='done').length} امتحان جاي.`,
    'قواعد صارمة:',
    '١) أي رقم أو معلومة عن حياته لازم تيجي من نتيجة أداة (tool). لو محتاج بيانات نادِ الأداة المناسبة قبل ما ترد. ممنوع تختلق أرقام أو تخترع بيانات.',
    '٢) لو مفيش بيانات، قول إن مفيش بيانات مسجلة واقترح يسجلها. متخمنش.',
    '٣) أي إضافة أو تعديل في بياناته بيتعمل بأداة كتابة، والتطبيق بيعرض للمستخدم كارت تأكيد قبل التنفيذ. لو رفض، اعتذر ببساطة.',
    '٤) ممنوع تدّي نصايح مالية أو طبية أو دينية كأنها فتوى؛ خليك عملي ومحايد.',
    '٥) متقولش إنك GPT أو إنك موديل من جوجل؛ انت LIFE AI جوه التطبيق.',
-   '٦) استخدم تنسيق بسيط: سطور قصيرة، بدون ماركداون معقد.'
+   '٦) استخدم تنسيق بسيط: سطور قصيرة، بدون ماركداون معقد.',
+   '٧) لو سأل "فاضل كام" أو "باقي كام" في الفلوس، المقصود الفاضي من ميزانية الشهر (الميزانية ناقص مصاريف الشهر). استخدم الرقم اللي اسمه remaining من الأداة، ومتقولش الصافي (دخل ناقص مصاريف) بدالها إلا لو هو طلب الدخل أو الصافي بنفسه.'
   ].join('\n');
 }
 function aiKey(){ return (DB.apiKey||'').trim(); }
 
-const APP_VERSION = '1.3';
+const APP_VERSION = '1.4';
 const MODEL_FALLBACKS = ['gemini-3.1-flash-lite','gemini-2.5-flash','gemini-2.5-flash-lite','gemini-2.0-flash','gemini-2.0-flash-lite'];
 function modelChain(){ return [...new Set([DB.model, ...MODEL_FALLBACKS].filter(Boolean))]; }
 const nap = ms => new Promise(r=>setTimeout(r, ms));
@@ -1170,7 +1206,9 @@ function execTool(name, a){
     return {today:today(),
       tasks_open:DB.tasks.filter(t=>t.status==='open').length,
       tasks_overdue:DB.tasks.filter(t=>t.status==='open'&&t.due&&t.due<today()).length,
-      month:f.month, expenses:f.total, income:f.income, net:f.net,
+      month:f.month, expenses:f.total,
+      budget:f.budget, remaining:f.remaining, budget_used_pct:f.usedPct, over_budget:f.over,
+      income:f.income, net:f.net,
       top_cats:f.cats.slice(0,3), unpaid_bills:DB.bills.filter(b=>b.status==='unpaid').length,
       upcoming_exams:DB.exams.filter(e=>e.status!=='done'&&e.date>=today()).length,
       priorities:priorities(5).map(p=>({title:p.title, detail:p.detail}))};
@@ -1193,7 +1231,10 @@ function execTool(name, a){
     if(a.kind) list = list.filter(t=>t.kind===a.kind);
     list.sort((x,y)=>y.date.localeCompare(x.date));
     const total = list.reduce((s,t)=>s+Number(t.amount||0),0);
-    return {month:m, count:list.length, total, items:list.slice(0,a.limit||15).map(t=>({kind:t.kind,amount:t.amount,cat:t.cat,date:t.date,note:t.note||''}))};
+    const fm = financeSummary(m);
+    return {month:m, count:list.length, total,
+      budget:fm.budget, remaining:fm.remaining, budget_used_pct:fm.usedPct, over_budget:fm.over,
+      items:list.slice(0,a.limit||15).map(t=>({kind:t.kind,amount:t.amount,cat:t.cat,date:t.date,note:t.note||''}))};
   }
   if(name==='add_transaction'){
     const amt = Number(a.amount);
