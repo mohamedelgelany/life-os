@@ -229,6 +229,7 @@ button,input,select,textarea{font-family:inherit;font-size:inherit;color:inherit
 <header class="topbar">
   <div class="ttl" id="ttl">الرئيسية</div>
   <div class="right">
+    <span class="badge" id="savePill" style="display:none"></span>
     <span class="badge" id="curPill">ج.م</span>
     <button class="btn sm ghost hide" id="backBtn" onclick="history.back()">رجوع</button>
   </div>
@@ -255,14 +256,79 @@ const BLANK = () => ({
   tx:[], tasks:[], courses:[], exams:[], shifts:[], bills:[], events:[], notes:[],
   ibadah:[], logs:{}, prefs:[], convos:[], pending:[], apiKey:'', model:'', sample:0
 });
+const STORE = (function(){
+  try{
+    localStorage.setItem('lifeos.__probe','1');
+    const v = localStorage.getItem('lifeos.__probe');
+    localStorage.removeItem('lifeos.__probe');
+    if(v !== '1') throw new Error('readback');
+    return {mode:'local', ok:true, err:''};
+  }catch(e){
+    try{ sessionStorage.setItem('lifeos.__probe','1'); sessionStorage.removeItem('lifeos.__probe'); return {mode:'session', ok:false, err:String(e&&e.name||e)}; }
+    catch(e2){ return {mode:'memory', ok:false, err:String(e&&e.name||e)}; }
+  }
+})();
+const INAPP = /(FBAN|FBAV|Instagram|Line|WhatsApp|Twitter|MicroMessenger|Snapchat|TikTok)/i.test(navigator.userAgent||'');
+const STANDALONE = !!(navigator.standalone || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches));
+function rawStore(){ return STORE.mode==='local' ? localStorage : STORE.mode==='session' ? sessionStorage : null; }
+let __saveT = null;
+function flashSaved(ok){
+  const p = document.getElementById('savePill'); if(!p) return;
+  p.style.display = 'inline-flex';
+  p.className = 'badge ' + (ok ? 'good' : 'bad');
+  p.textContent = ok ? 'اتحفظ ✓' : 'مش بيتحفظ';
+  clearTimeout(__saveT);
+  if(ok) __saveT = setTimeout(()=>{ p.style.display='none'; }, 1700);
+}
 let DB = load();
 
 function load(){
-  try{ const raw = localStorage.getItem(KEY); if(!raw) return BLANK();
+  try{ const s = rawStore(); const raw = s ? s.getItem(KEY) : null; if(!raw) return BLANK();
     const d = JSON.parse(raw); return Object.assign(BLANK(), d);
   }catch(e){ return BLANK(); }
 }
-function save(){ try{ localStorage.setItem(KEY, JSON.stringify(DB)); }catch(e){ toast('مش قادر أحفظ على الجهاز',1); } }
+function save(){
+  try{
+    const s = rawStore();
+    if(!s) throw new Error('nostore');
+    s.setItem(KEY, JSON.stringify(DB));
+    flashSaved(true);
+  }catch(e){
+    flashSaved(false);
+    toast('المتصفح مش بيسمح بالحفظ — افتح اللينك في Safari', 1);
+  }
+}
+function storageNote(){
+  if(STORE.ok && !INAPP) return '';
+  const why = !STORE.ok
+    ? 'المتصفح ده مش بيسمح بحفظ البيانات على الجهاز'
+    : 'انت فاتح الصفحة جوه تطبيق تاني (زي واتساب أو انستجرام)';
+  return `<div class="card tight" style="border-color:rgba(248,113,113,.45);background:rgba(248,113,113,.09);margin-bottom:12px">
+    <div class="row" style="gap:9px;align-items:flex-start">
+      <span style="color:var(--bad);flex:none">${ico('alert',18)}</span>
+      <div><div style="font-size:13px;font-weight:700">الحفظ مش مضمون هنا</div>
+      <div class="tiny muted" style="margin-top:3px;line-height:1.8">${why}. افتح اللينك في Safari نفسه، وبعدها ضيفه للشاشة الرئيسية — كده كل حاجة تسجلها هتفضل موجودة.</div></div>
+    </div></div>`;
+}
+function storageTest(){
+  const res = document.getElementById('stTestRes'); if(!res) return;
+  const stamp = 'اختبار الحفظ ' + Date.now();
+  const before = DB.tasks.length;
+  DB.tasks.unshift({id:uid(), title:stamp, module:'general', due:'', pri:'normal', status:'open', note:'', createdAt:nowISO(), doneAt:''});
+  save();
+  let back = -1;
+  try{ const s = rawStore(); const raw = s ? s.getItem(KEY) : null; back = raw ? (JSON.parse(raw).tasks||[]).length : -1; }catch(e){ back = -1; }
+  DB.tasks = DB.tasks.filter(t=>t.title !== stamp);
+  save();
+  const wrote = back === before + 1;
+  if(!wrote){
+    res.innerHTML = '<span style="color:var(--bad)">✗ الحفظ مش شغال خالص في المتصفح ده. افتح اللينك في Safari عادي (مش جوه تطبيق) وجرب تاني.</span>';
+  } else if(!STORE.ok){
+    res.innerHTML = '<span style="color:var(--warn)">⚠ الحفظ شغال مؤقتًا في التاب ده بس — أول ما تقفله البيانات تروح. افتح اللينك في Safari نفسه عشان يبقى دائم.</span>';
+  } else {
+    res.innerHTML = '<span style="color:var(--good)">✓ الحفظ شغال ودائم: كتبت مهمة تجريبية، قريتها من تخزين المتصفح، ومسحتها تاني.</span>';
+  }
+}
 function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,7); }
 function nowISO(){ return new Date().toISOString().slice(0,19).replace('T',' '); }
 
@@ -488,6 +554,7 @@ SCREENS.home = () => {
   const wr = weekRate();
   const pr = priorities(4);
   return `
+  ${storageNote()}
   <section class="hero">
     <h1>أهلاً ${esc(DB.settings.name||'')}</h1>
     <p class="sub">ده ملخص يومك من بياناتك الحقيقية. LIFE AI جاهز يساعدك ترتب اللي جاي.</p>
@@ -1039,7 +1106,7 @@ function aiSystem(){
 }
 function aiKey(){ return (DB.apiKey||'').trim(); }
 
-const APP_VERSION = '1.1';
+const APP_VERSION = '1.2';
 const MODEL_FALLBACKS = ['gemini-3.1-flash-lite','gemini-2.5-flash','gemini-2.5-flash-lite','gemini-2.0-flash','gemini-2.0-flash-lite'];
 function modelChain(){ return [...new Set([DB.model, ...MODEL_FALLBACKS].filter(Boolean))]; }
 const nap = ms => new Promise(r=>setTimeout(r, ms));
@@ -1379,6 +1446,14 @@ function openSettingsFor(what){ location.hash = '#/settings'; setTimeout(()=>{ c
 SCREENS.settings = () => {
   const has = !!aiKey();
   return `
+  ${storageNote()}
+  <div class="card sec">
+    <div class="sec-head" style="margin:0 0 10px"><h2>حالة الحفظ</h2><span class="badge ${STORE.ok?'good':'bad'}">${STORE.ok?'شغال':'مقفول'}</span></div>
+    <p class="tiny muted" style="line-height:1.9;margin-bottom:10px">${({local:'تخزين دائم في المتصفح (localStorage)',session:'تخزين مؤقت للتاب الحالي بس (sessionStorage)',memory:'ذاكرة مؤقتة بس'})[STORE.mode]}${STANDALONE?' · مفتوح كتطبيق من الشاشة الرئيسية':' · مفتوح في المتصفح'}${INAPP?' · جوه متصفح تطبيق':''}</p>
+    <button class="btn block" onclick="storageTest()">اختبر الحفظ دلوقتي</button>
+    <div id="stTestRes" class="tiny" style="margin-top:9px;line-height:1.8"></div>
+    <p class="tiny muted" style="margin-top:10px;line-height:1.8">لو سجلت بيانات في Safari وبعدين ضفت التطبيق للشاشة الرئيسية، ممكن تلاقي التطبيق فاضي. اعمل "تصدير نسخة" قبل أي خطوة زي دي.</p>
+  </div>
   <div class="card sec">
     <div class="sec-head" style="margin:0 0 10px"><h2>ملفك</h2></div>
     <div class="fld"><label>الاسم</label><input class="input" id="stName" value="${esc(DB.settings.name||'')}"></div>
