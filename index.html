@@ -326,7 +326,7 @@ function storageTest(){
   } else if(!STORE.ok){
     res.innerHTML = '<span style="color:var(--warn)">⚠ الحفظ شغال مؤقتًا في التاب ده بس — أول ما تقفله البيانات تروح. افتح اللينك في Safari نفسه عشان يبقى دائم.</span>';
   } else {
-    res.innerHTML = '<span style="color:var(--good)">✓ الحفظ شغال ودائم: كتبت مهمة تجريبية، قريتها من تخزين المتصفح، ومسحتها تاني.</span>';
+    res.innerHTML = '<span style="color:var(--good)">✓ المتصفح بيقبل الحفظ: كتبت مهمة تجريبية، قريتها من تخزين المتصفح، ومسحتها تاني. ده مش دليل كامل إن البيانات بتفضل بعد ما تقفل التطبيق — عشان تتأكد، ضيف بند واقفل التطبيق وافتحه تاني.</span>';
   }
 }
 function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,7); }
@@ -1106,7 +1106,7 @@ function aiSystem(){
 }
 function aiKey(){ return (DB.apiKey||'').trim(); }
 
-const APP_VERSION = '1.2';
+const APP_VERSION = '1.3';
 const MODEL_FALLBACKS = ['gemini-3.1-flash-lite','gemini-2.5-flash','gemini-2.5-flash-lite','gemini-2.0-flash','gemini-2.0-flash-lite'];
 function modelChain(){ return [...new Set([DB.model, ...MODEL_FALLBACKS].filter(Boolean))]; }
 const nap = ms => new Promise(r=>setTimeout(r, ms));
@@ -1452,6 +1452,7 @@ SCREENS.settings = () => {
     <p class="tiny muted" style="line-height:1.9;margin-bottom:10px">${({local:'تخزين دائم في المتصفح (localStorage)',session:'تخزين مؤقت للتاب الحالي بس (sessionStorage)',memory:'ذاكرة مؤقتة بس'})[STORE.mode]}${STANDALONE?' · مفتوح كتطبيق من الشاشة الرئيسية':' · مفتوح في المتصفح'}${INAPP?' · جوه متصفح تطبيق':''}</p>
     <button class="btn block" onclick="storageTest()">اختبر الحفظ دلوقتي</button>
     <div id="stTestRes" class="tiny" style="margin-top:9px;line-height:1.8"></div>
+    <p class="tiny muted" style="margin-top:9px;line-height:1.8">الاختبار ده بيقولك إن المتصفح بيقبل الحفظ دلوقتي. عشان تتأكد إن البيانات بتفضل فعلًا: ضيف بند تجريبي، اقفل التطبيق من عداد التابات (أو من الـ app switcher لو على الشاشة الرئيسية)، وافتحه تاني — لو البند لسه موجود يبقى الحفظ دائم.</p>
     <p class="tiny muted" style="margin-top:10px;line-height:1.8">لو سجلت بيانات في Safari وبعدين ضفت التطبيق للشاشة الرئيسية، ممكن تلاقي التطبيق فاضي. اعمل "تصدير نسخة" قبل أي خطوة زي دي.</p>
   </div>
   <div class="card sec">
@@ -1466,7 +1467,7 @@ SCREENS.settings = () => {
 
   <div class="card sec">
     <div class="sec-head" style="margin:0 0 6px"><h2>مفتاح LIFE AI</h2><span class="badge ${has?'good':'warn'}">${has?'متسجل':'ناقص'}</span></div>
-    <p class="tiny muted" style="line-height:1.8;margin-bottom:10px">LIFE AI بيشتغل بمفتاح Gemini من عندك. المفتاح بيتخزن على تليفونك بس (في ذاكرة المتصفح) ومش بيتبعت لأي سيرفر غير جوجل. التطبيق نفسه مفيهوش أي مفتاح مكتوب.</p>
+    <p class="tiny muted" style="line-height:1.8;margin-bottom:10px">LIFE AI بيشتغل بمفتاح Gemini من عندك. المفتاح بيتخزن على تليفونك بس (في ذاكرة المتصفح) ومش بيتبعت لأي مكان غير جوجل، ومش بيتحط في النسخة الاحتياطية. التطبيق نفسه مفيهوش أي مفتاح مكتوب.<br><b>خد بالك:</b> لما تستخدم LIFE AI، نص رسالتك والبيانات اللي محتاجة الإجابة (زي مبالغ ومهام وتواريخ) بيتبعتوا لجوجل Gemini عشان يجهز الرد. باقي التطبيق شغال على تليفونك لوحده.</p>
     <div class="fld"><label>Gemini API key</label><input class="input" id="apiKey" type="password" inputmode="text" autocomplete="off" spellcheck="false" value="${esc(DB.apiKey||'')}" placeholder="AIza…"></div>
     <div class="fld"><label>الموديل (اختياري)</label><input class="input" id="stModel" value="${esc(DB.model||'')}" placeholder="gemini-3.1-flash-lite"></div>
     <div class="row" style="gap:8px">
@@ -1478,7 +1479,7 @@ SCREENS.settings = () => {
 
   <div class="card sec">
     <div class="sec-head" style="margin:0 0 8px"><h2>البيانات</h2></div>
-    <p class="tiny muted" style="line-height:1.8;margin-bottom:10px">كل بياناتك محفوظة على تليفونك بس. خد نسخة احتياطية قبل أي مسح.</p>
+    <p class="tiny muted" style="line-height:1.8;margin-bottom:10px">بياناتك محفوظة على تليفونك. الاستثناء الوحيد هو LIFE AI: لما تكلمه، نص رسالتك والبيانات اللي محتاجة الإجابة (زي مبالغ ومهام وتواريخ) بيتبعتوا لجوجل Gemini عشان يرد. النسخة الاحتياطية مفيهاش مفتاحك. خد نسخة قبل أي مسح.</p>
     <div class="grid g2">
       <button class="btn" onclick="loadSample()">تحميل بيانات تجريبية</button>
       <button class="btn" onclick="exportData()">تصدير نسخة</button>
@@ -1520,14 +1521,16 @@ async function testKey(){
   }
 }
 function exportData(){
-  const txt = JSON.stringify(DB, null, 1);
+  const clean = JSON.parse(JSON.stringify(DB));
+  delete clean.apiKey; delete clean.model;
+  const txt = JSON.stringify(clean, null, 1);
   if(navigator.clipboard && navigator.clipboard.writeText){
     navigator.clipboard.writeText(txt).then(()=>toast('النسخة اتنسخت للحافظة'), ()=>showExport(txt));
   } else showExport(txt);
 }
 function showExport(txt){
   openSheet({title:'نسخة احتياطية', values:{data:txt},
-    fields:[{name:'data',label:'انسخ النص واحفظه في مكان آمن',type:'textarea'}],
+    fields:[{name:'data',label:'انسخ النص واحفظه في مكان آمن (النسخة مفيهاش مفتاح Gemini)',type:'textarea'}],
     saveLabel:'قفل', onSave(){ closeSheet(); }});
 }
 function importData(){
@@ -1537,7 +1540,12 @@ function importData(){
       try{
         const obj = JSON.parse(d.data);
         if(!obj || typeof obj!=='object') throw 0;
-        DB = Object.assign(BLANK(), obj); save(); closeSheet(); route(); toast('اترجع ✓');
+        const keepKey = DB.apiKey || '', keepModel = DB.model || '';
+        delete obj.apiKey; delete obj.model;
+        DB = Object.assign(BLANK(), obj);
+        DB.apiKey = keepKey; DB.model = keepModel;
+        save(); closeSheet(); route();
+        toast(keepKey ? 'اترجع ✓ ومفتاحك زي ما هو' : 'اترجع ✓');
       }catch(e){ toast('النص مش صالح', 1); }
     }});
 }
